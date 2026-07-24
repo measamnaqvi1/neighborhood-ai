@@ -1,12 +1,14 @@
 # Neighborhood AI 🏠
 
-An AI-powered neighborhood discovery tool that helps people relocating to new cities understand neighborhoods, find the right place to live, and discover what makes each area unique.
+A neighborhood discovery tool that helps people relocating to new cities understand neighborhoods, find the right place to live, and discover what makes each area unique.
+
+This is a **self-contained demo** — the chat assistant runs entirely in the browser using a local rule-based response engine. There's no API key to configure and no external network calls; it recognizes cities, budgets, and lifestyle keywords you type and reacts with tailored (but simulated) recommendations pulled from the sample listings data.
 
 ## Features
 
-- 🤖 **AI Chat Assistant** - Natural conversation about neighborhoods
-- 🏘️ **Personalized Recommendations** - Get tailored suggestions based on your needs
-- 🏠 **Live Listings** - See available apartments by neighborhood
+- 🤖 **Chat Assistant (Demo Mode)** - Simulated conversation about neighborhoods, no API key required
+- 🏘️ **Personalized Recommendations** - Tailored suggestions based on city, budget, and lifestyle keywords
+- 🏠 **Sample Listings** - Browse sample apartments by neighborhood
 - ❤️ **Save Favorites** - Heart listings you like
 - 🔍 **Neighborhood Insights** - Learn about cost, vibe, commute, and community
 
@@ -40,18 +42,7 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000) in your browser.
 
-## Environment Setup
-
-You'll need a Claude API key to run this locally:
-
-1. Get your API key from [console.anthropic.com](https://console.anthropic.com)
-2. Create a `.env.local` file in the root directory:
-
-```
-NEXT_PUBLIC_CLAUDE_API_KEY=your_api_key_here
-```
-
-> ⚠️ **Note**: Never commit your API key. It's listed in `.gitignore` for safety.
+No environment variables or API keys are needed — the demo works out of the box.
 
 ## Deployment to Vercel
 
@@ -60,18 +51,16 @@ This project is optimized for Vercel deployment:
 1. Push your code to GitHub
 2. Go to [vercel.com](https://vercel.com)
 3. Click "New Project" and import your GitHub repo
-4. Add your Claude API key in Environment Variables:
-   - `NEXT_PUBLIC_CLAUDE_API_KEY`: your_api_key
-5. Click "Deploy"
+4. Click "Deploy"
 
-Your app will be live in seconds!
+No environment variables to configure — your app will be live in seconds!
 
 ## Tech Stack
 
 - **Frontend**: React 18 + Next.js 14
 - **Styling**: Tailwind CSS
 - **Icons**: Lucide React
-- **AI**: Claude API (Anthropic)
+- **AI**: Local rule-based response engine (demo mode, no external API)
 - **Deployment**: Vercel
 
 ## Project Structure
@@ -86,11 +75,13 @@ Your app will be live in seconds!
 │   └── globals.css               # Global styles
 ├── package.json
 ├── next.config.js
+├── postcss.config.js
 └── tailwind.config.js
 ```
 
 ## Future Enhancements
 
+- [ ] Real AI integration via a backend API route (calling a model provider directly from the browser isn't secure — an API key embedded in client code is exposed to anyone who opens dev tools)
 - [ ] Real estate API integration (Zillow, Redfin)
 - [ ] Google Maps integration
 - [ ] School ratings & safety data

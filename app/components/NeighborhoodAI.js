@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useRef, useEffect } from 'react';
-import { Send, MapPin, Loader, Heart } from 'lucide-react';
+import { Send, MapPin, Loader, Heart, Sparkles } from 'lucide-react';
 
 // Sample listings data by neighborhood
 const LISTINGS_DB = {
@@ -29,6 +29,150 @@ const LISTINGS_DB = {
   ]
 };
 
+// Which neighborhoods belong to which city, and a short vibe description for each
+const CITY_NEIGHBORHOODS = {
+  austin: {
+    label: 'Austin',
+    neighborhoods: {
+      'Austin Downtown': 'the tech and nightlife hub — highrises, offices, and entertainment all walkable from each other',
+      'East Austin': 'an up-and-coming, artsy area with murals, local coffee shops, and more affordable rent',
+    },
+  },
+  nyc: {
+    label: 'New York City',
+    neighborhoods: {
+      'East Williamsburg': 'industrial-chic and artsy, popular with creatives, with easy L-train access to Manhattan',
+      'Park Slope': 'a leafy, historic brownstone neighborhood near Prospect Park, great for families and walkability',
+    },
+  },
+  denver: {
+    label: 'Denver',
+    neighborhoods: {
+      'Denver LoDo': 'a walkable brick-warehouse district downtown, close to breweries, restaurants, and the ballpark',
+    },
+  },
+};
+
+const CITY_ALIASES = [
+  { keywords: ['austin'], city: 'austin' },
+  { keywords: ['new york', 'nyc', 'brooklyn', 'williamsburg', 'park slope', 'manhattan'], city: 'nyc' },
+  { keywords: ['denver', 'lodo', 'colorado'], city: 'denver' },
+];
+
+const LIFESTYLE_TAGS = [
+  { keywords: ['tech', 'startup', 'engineer', 'software'], label: 'tech scene', note: 'close to offices and a strong tech crowd' },
+  { keywords: ['nightlife', 'bar', 'party', 'going out'], label: 'nightlife', note: 'plenty of bars, restaurants, and things open late' },
+  { keywords: ['family', 'kid', 'school'], label: 'family-friendly living', note: 'quieter streets and easy access to parks' },
+  { keywords: ['quiet', 'calm', 'peaceful'], label: 'a quieter pace', note: 'residential streets away from the busiest strips' },
+  { keywords: ['outdoor', 'nature', 'hiking', 'park'], label: 'outdoor access', note: 'nearby parks and green space' },
+  { keywords: ['walkable', 'walk', 'no car', 'transit', 'subway'], label: 'walkability', note: 'errands and transit within walking distance' },
+  { keywords: ['pet', 'dog', 'cat'], label: 'pet-friendliness', note: 'pet-friendly buildings and nearby green space' },
+  { keywords: ['art', 'creative', 'music', 'culture'], label: 'arts & culture', note: 'a strong creative and music scene' },
+];
+
+function detectCity(text) {
+  for (const { keywords, city } of CITY_ALIASES) {
+    if (keywords.some((k) => text.includes(k))) return city;
+  }
+  return null;
+}
+
+function detectBudget(text) {
+  const match = text.match(/\$?\s?(\d{3,5})(?:\s?\/?\s?(?:mo|month))?/);
+  return match ? parseInt(match[1], 10) : null;
+}
+
+function detectLifestyle(text) {
+  return LIFESTYLE_TAGS.filter(({ keywords }) => keywords.some((k) => text.includes(k)));
+}
+
+// Builds a locally-simulated assistant reply — no network call, no API key needed.
+function generateDemoResponse(userMessage, context) {
+  const text = userMessage.toLowerCase();
+  const city = detectCity(text) || context.city;
+  const budget = detectBudget(text) || context.budget;
+  const lifestyle = detectLifestyle(text);
+  const allLifestyle = [...context.lifestyle, ...lifestyle.filter((l) => !context.lifestyle.includes(l))];
+
+  if (!city) {
+    return {
+      text: "I'd love to help! Which city are you moving to? (I've got sample data for Austin, New York City, and Denver in this demo.)",
+      context: { city, budget, lifestyle: allLifestyle, neighborhood: context.neighborhood },
+      neighborhood: null,
+    };
+  }
+
+  const cityInfo = CITY_NEIGHBORHOODS[city];
+  const neighborhoodNames = Object.keys(cityInfo.neighborhoods);
+  const isNewCity = context.city !== city;
+
+  let lines = [];
+
+  if (isNewCity) {
+    lines.push(`${cityInfo.label} is a great choice! 🎉 Here's a quick rundown of the neighborhoods I'd look at:`);
+    neighborhoodNames.forEach((name) => {
+      lines.push(`• **${name}** — ${cityInfo.neighborhoods[name]}`);
+    });
+  }
+
+  let pickedNeighborhood = context.neighborhood && neighborhoodNames.includes(context.neighborhood)
+    ? context.neighborhood
+    : neighborhoodNames[0];
+
+  if (allLifestyle.length > 0) {
+    const notes = allLifestyle.map((l) => l.note).join(' and ');
+    lines.push(`Since you mentioned ${allLifestyle.map((l) => l.label).join(', ')}, I'd lean toward a spot with ${notes}.`);
+    if (city === 'austin' && allLifestyle.some((l) => l.label === 'tech scene')) pickedNeighborhood = 'Austin Downtown';
+    if (city === 'austin' && allLifestyle.some((l) => ['arts & culture', 'a quieter pace'].includes(l.label))) pickedNeighborhood = 'East Austin';
+    if (city === 'nyc' && allLifestyle.some((l) => ['family-friendly living', 'outdoor access'].includes(l.label))) pickedNeighborhood = 'Park Slope';
+    if (city === 'nyc' && allLifestyle.some((l) => ['arts & culture', 'nightlife'].includes(l.label))) pickedNeighborhood = 'East Williamsburg';
+  }
+
+  // A neighborhood named directly in the message always wins over lifestyle inference.
+  const namedNeighborhood = neighborhoodNames.find((name) => text.includes(name.toLowerCase()));
+  if (namedNeighborhood) pickedNeighborhood = namedNeighborhood;
+
+  const isCompareRequest = text.includes('compar') && neighborhoodNames.length > 1;
+  const newContext = { city, budget, lifestyle: allLifestyle, neighborhood: pickedNeighborhood };
+
+  if (isCompareRequest) {
+    const other = neighborhoodNames.find((n) => n !== pickedNeighborhood) || neighborhoodNames[0];
+    const a = LISTINGS_DB[pickedNeighborhood] || [];
+    const b = LISTINGS_DB[other] || [];
+    const avg = (arr) => Math.round(arr.reduce((sum, l) => sum + l.price, 0) / arr.length);
+    lines.push(
+      `Here's how they stack up:\n\n` +
+      `• **${pickedNeighborhood}** — ${cityInfo.neighborhoods[pickedNeighborhood]}. Avg rent ~$${avg(a)}/mo.\n` +
+      `• **${other}** — ${cityInfo.neighborhoods[other]}. Avg rent ~$${avg(b)}/mo.`
+    );
+    lines.push(`Switch the dropdown on the right to flip between their listings.`);
+    return { text: lines.join('\n\n'), context: newContext, neighborhood: pickedNeighborhood };
+  }
+
+  const listings = LISTINGS_DB[pickedNeighborhood] || [];
+  if (budget) {
+    const fitting = listings.filter((l) => l.price <= budget);
+    lines.push(
+      fitting.length > 0
+        ? `With a budget around $${budget}/month, ${fitting.length} of ${listings.length} listings in **${pickedNeighborhood}** fit — check the sidebar on the right.`
+        : `Heads up: at $${budget}/month, listings in **${pickedNeighborhood}** are a bit of a stretch (they start around $${Math.min(...listings.map((l) => l.price))}). Want me to point you to the more affordable neighborhood instead?`
+    );
+  } else {
+    lines.push(`I've pulled up listings for **${pickedNeighborhood}** on the right — let me know your budget and I can narrow it down further.`);
+  }
+
+  if (neighborhoodNames.length > 1 && !isNewCity) {
+    const other = neighborhoodNames.find((n) => n !== pickedNeighborhood);
+    lines.push(`Want to compare with ${other}? Just ask, or pick it from the dropdown.`);
+  }
+
+  return {
+    text: lines.join('\n\n'),
+    context: newContext,
+    neighborhood: pickedNeighborhood,
+  };
+}
+
 export default function NeighborhoodAI() {
   const [messages, setMessages] = useState([
     {
@@ -41,6 +185,7 @@ export default function NeighborhoodAI() {
   const [loading, setLoading] = useState(false);
   const [selectedNeighborhood, setSelectedNeighborhood] = useState('East Austin');
   const [favorites, setFavorites] = useState([]);
+  const [conversationContext, setConversationContext] = useState({ city: null, budget: null, lifestyle: [], neighborhood: null });
   const messagesEndRef = useRef(null);
 
   const scrollToBottom = () => {
@@ -52,62 +197,12 @@ export default function NeighborhoodAI() {
   }, [messages]);
 
   const toggleFavorite = (id) => {
-    setFavorites(prev => 
+    setFavorites(prev =>
       prev.includes(id) ? prev.filter(fav => fav !== id) : [...prev, id]
     );
   };
 
   const currentListings = LISTINGS_DB[selectedNeighborhood] || LISTINGS_DB['East Austin'];
-
-  const callClaudeAPI = async (userMessage) => {
-    try {
-      const conversationHistory = messages.map(msg => ({
-        role: msg.role,
-        content: msg.content
-      }));
-
-      conversationHistory.push({
-        role: 'user',
-        content: userMessage
-      });
-
-      const response = await fetch('https://api.anthropic.com/v1/messages', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          model: 'claude-sonnet-4-6',
-          max_tokens: 1000,
-          system: `You are a friendly, knowledgeable neighborhood discovery AI assistant. You help people relocating to new cities understand neighborhoods, find the right place to live, and discover what makes each area unique. 
-
-Your approach:
-1. Ask clarifying questions about their move (budget, lifestyle, job location, priorities like schools/nightlife/nature)
-2. Listen carefully to their needs and preferences
-3. Provide personalized neighborhood recommendations with specific details
-4. Explain what makes each neighborhood special
-5. Offer practical insights about commute, cost of living, community vibe, amenities
-6. Compare neighborhoods when helpful
-7. Ask follow-up questions to refine suggestions
-
-Be conversational, friendly, and specific. Use real neighborhood names and characteristics. When someone mentions a city, show enthusiasm about helping them discover it. Provide actionable insights they can actually use when visiting or researching neighborhoods.`,
-          messages: conversationHistory
-        })
-      });
-
-      if (!response.ok) {
-        throw new Error(`API error: ${response.status}`);
-      }
-
-      const data = await response.json();
-      const assistantMessage = data.content[0]?.text || 'I had trouble processing that. Could you tell me more?';
-      
-      return assistantMessage;
-    } catch (error) {
-      console.error('Error calling Claude API:', error);
-      return "I had trouble connecting. Try again in a moment!";
-    }
-  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -122,11 +217,15 @@ Be conversational, friendly, and specific. Use real neighborhood names and chara
     }]);
 
     setLoading(true);
-    const aiResponse = await callClaudeAPI(userMessage);
+    // Simulated "thinking" delay so the demo feels alive, then respond locally — no API call.
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    const { text, context, neighborhood } = generateDemoResponse(userMessage, conversationContext);
+    setConversationContext(context);
+    if (neighborhood) setSelectedNeighborhood(neighborhood);
     setMessages(prev => [...prev, {
       role: 'assistant',
-      content: aiResponse,
-      id: prev.length + 1
+      content: text,
+      id: prev.length
     }]);
     setLoading(false);
   };
@@ -135,11 +234,17 @@ Be conversational, friendly, and specific. Use real neighborhood names and chara
     <div className="h-screen flex flex-col bg-gray-50">
       {/* Header */}
       <div className="bg-gradient-to-r from-blue-600 to-teal-600 text-white p-4 shadow-lg">
-        <div className="flex items-center gap-2">
-          <MapPin size={24} />
-          <div>
-            <h1 className="text-xl font-semibold">Neighborhood AI</h1>
-            <p className="text-blue-100 text-sm">Discover your next home</p>
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <MapPin size={24} />
+            <div>
+              <h1 className="text-xl font-semibold">Neighborhood AI</h1>
+              <p className="text-blue-100 text-sm">Discover your next home</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-1 bg-white/15 px-3 py-1 rounded-full text-xs font-medium">
+            <Sparkles size={14} />
+            Demo mode — no API key needed
           </div>
         </div>
       </div>
@@ -228,7 +333,7 @@ Be conversational, friendly, and specific. Use real neighborhood names and chara
                     className="h-32 w-full"
                     style={{ background: listing.image }}
                   />
-                  
+
                   {/* Content */}
                   <div className="p-3">
                     <div className="flex justify-between items-start mb-2">
